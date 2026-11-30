@@ -3,6 +3,7 @@ import type { StreamChat } from 'stream-chat';
 import type { VisitorThread } from '../types';
 import { parseStreamDate } from '../lib/stream';
 import { playNotification } from '../lib/sound';
+import { showToast } from '../components/shared/ToastContainer';
 
 export function useVisitorThreads(client: StreamChat | null) {
   const [threads, setThreads] = useState<VisitorThread[]>([]);
@@ -11,7 +12,10 @@ export function useVisitorThreads(client: StreamChat | null) {
 
   const loadThreads = useCallback(async () => {
     if (!client) return;
+    listenerRef.current?.();
+    listenerRef.current = null;
     setLoading(true);
+
     try {
       const res = await (client as any).queryChannels(
         { type: 'messaging', members: { $in: ['kunal'] } },
@@ -24,14 +28,15 @@ export function useVisitorThreads(client: StreamChat | null) {
         const c = ch.channel ?? ch;
         const msgs = ch.messages ?? ch.state?.messages ?? [];
         const lastMsg = msgs[msgs.length - 1];
-        const members = Object.values(c.members ?? {}) as any[];
-        const visitor = members.find((m: any) => m.user_id !== 'kunal') ?? members[0];
+        const rawMembers = ch.members ?? ch.state?.members ?? c.members ?? {};
+        const members = Array.isArray(rawMembers) ? rawMembers : Object.values(rawMembers) as any[];
+        const visitor = members.find((m: any) => (m.user_id ?? m.user?.id) !== 'kunal') ?? members[0];
         return {
           channelId: c.id ?? '',
           cid: c.cid ?? '',
           visitorName: visitor?.user?.name ?? visitor?.user_id ?? 'Visitor',
-          lastMessage: lastMsg?.text ?? '',
-          lastMessageAt: parseStreamDate(lastMsg?.created_at ?? c.last_message_at),
+          lastMessage: lastMsg?.text ?? (lastMsg?.attachments?.length ? '📷 Image' : ''),
+          lastMessageAt: parseStreamDate(lastMsg?.created_at ?? c.last_message_at ?? c.created_at),
           unreadCount: c.unread_count ?? 0,
           online: visitor?.user?.online ?? false,
         };
@@ -39,40 +44,80 @@ export function useVisitorThreads(client: StreamChat | null) {
 
       setThreads(mapped);
 
-      // Subscribe to all channels for new messages
+      const handleIncoming = (channelId: string, msg: any, senderName?: string) => {
+        const senderId = msg?.user?.id;
+        const preview = msg?.text || (msg?.attachments?.length ? '📷 Image' : '');
+        if (senderId && senderId !== 'kunal') {
+          playNotification();
+          showToast(`New message from ${senderName || 'Visitor'}`, 'info');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(`New message from ${senderName || 'Visitor'}`, {
+              body: preview || 'New message',
+              icon: '/chatwithkunal/chat-logo.svg',
+            });
+          }
+        }
+        setThreads(prev => {
+          const exists = prev.some(t => t.channelId === channelId);
+          if (!exists) {
+            const newThread: VisitorThread = {
+              channelId,
+              cid: `messaging:${channelId}`,
+              visitorName: senderName || msg?.user?.name || senderId || 'Visitor',
+              lastMessage: preview,
+              lastMessageAt: parseStreamDate(msg?.created_at),
+              unreadCount: senderId === 'kunal' ? 0 : 1,
+              online: true,
+            };
+            return [newThread, ...prev];
+          }
+          return prev.map(t => {
+            if (t.channelId === channelId) {
+              return {
+                ...t,
+                lastMessage: preview,
+                lastMessageAt: parseStreamDate(msg?.created_at),
+                unreadCount: senderId === 'kunal' ? t.unreadCount : t.unreadCount + 1,
+              };
+            }
+            return t;
+          }).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+        });
+      };
+
+      // Subscribe to existing channels
       const handlers: Array<() => void> = channels.map((ch: any) => {
-        const channel = ch.channel ? client.channel('messaging', ch.channel.id) : client.channel('messaging', ch.id);
+        const chId = ch.channel?.id ?? ch.id;
+        const channel = client.channel('messaging', chId);
         const handler = (event: any) => {
           if (event.type === 'message.new') {
-            const senderId = event.message?.user?.id;
-            if (senderId !== 'kunal') {
-              playNotification();
-              // Show browser notification
-              if (Notification.permission === 'granted') {
-                new Notification('New message from visitor', {
-                  body: event.message?.text ?? 'Image',
-                  icon: '/chatwithkunal/chat-logo.svg',
-                });
-              }
-            }
-            setThreads(prev => prev.map(t => {
-              if (t.channelId === (channel as any).id) {
-                return {
-                  ...t,
-                  lastMessage: event.message?.text ?? '',
-                  lastMessageAt: parseStreamDate(event.message?.created_at),
-                  unreadCount: senderId === 'kunal' ? t.unreadCount : t.unreadCount + 1,
-                };
-              }
-              return t;
-            }).sort((a, b) => b.lastMessageAt - a.lastMessageAt));
+            handleIncoming(chId, event.message, event.message?.user?.name);
           }
         };
         channel.on(handler);
         return () => channel.off(handler);
       });
 
-      listenerRef.current = () => handlers.forEach(fn => fn());
+      // Also listen for brand-new channels / notifications at client level
+      const clientNewMsg = (event: any) => {
+        const chId = event.channel_id ?? event.channel?.id;
+        if (chId) {
+          handleIncoming(chId, event.message, event.message?.user?.name);
+        }
+      };
+      const clientAdded = () => {
+        // Reload to watch newly created channel
+        loadThreads();
+      };
+
+      (client as any).on('notification.message_new', clientNewMsg);
+      (client as any).on('notification.added_to_channel', clientAdded);
+
+      listenerRef.current = () => {
+        handlers.forEach(fn => fn());
+        (client as any).off('notification.message_new', clientNewMsg);
+        (client as any).off('notification.added_to_channel', clientAdded);
+      };
     } catch (e) {
       console.error('useVisitorThreads error', e);
     } finally {
@@ -82,7 +127,7 @@ export function useVisitorThreads(client: StreamChat | null) {
 
   useEffect(() => {
     loadThreads();
-    return () => { if (listenerRef.current) listenerRef.current(); };
+    return () => { listenerRef.current?.(); };
   }, [loadThreads]);
 
   function markRead(channelId: string) {

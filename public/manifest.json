@@ -2,21 +2,21 @@
   "name": "Chat with Kunal",
   "short_name": "ChatKunal",
   "description": "Direct real-time 1-on-1 private messaging with Kunal",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/chatwithkunal/",
+  "scope": "/chatwithkunal/",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#4f46e5",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/chat-logo.svg",
+      "src": "chat-logo.svg",
       "sizes": "192x192 512x512 any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/chat-logo.svg",
+      "src": "chat-logo.svg",
       "sizes": "192x192 512x512 any",
       "type": "image/svg+xml",
       "purpose": "maskable"
