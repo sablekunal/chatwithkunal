@@ -1,8 +1,21 @@
-import React from 'react';
-import { ChatGPTLayout } from './components/ChatGPTLayout';
+import { AppProvider, useAppContext } from './context/AppContext';
+import { ClientPage } from './pages/ClientPage';
+import { DeveloperPage } from './pages/DeveloperPage';
 
-export const App: React.FC = () => {
-  return <ChatGPTLayout />;
-};
+function AppInner() {
+  const { mode } = useAppContext();
 
-export default App;
+  if (mode === 'developer') {
+    return <DeveloperPage />;
+  }
+
+  return <ClientPage onDeveloperAuth={() => {}} />;
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppInner />
+    </AppProvider>
+  );
+}

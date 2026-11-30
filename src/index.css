@@ -2,38 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    color-scheme: dark;
-  }
+/* ─── Global base ─────────────────────────────────────────────── */
+* { box-sizing: border-box; }
 
-  html, body {
-    margin: 0;
-    padding: 0;
-    height: 100%;
-    width: 100%;
-    background-color: #212121;
-    color: #ececec;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    overflow: hidden;
-  }
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: #09090b;
+  color: #e4e4e7;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* ChatGPT style subtle scrollbars */
-.custom-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* ─── Custom scrollbar (dark) ─────────────────────────────────── */
+.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #52525b; }
 
-.custom-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
+.custom-scrollbar-x::-webkit-scrollbar { height: 2px; }
+.custom-scrollbar-x::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar-x::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
 
-.custom-scroll::-webkit-scrollbar-thumb {
-  background: #383838;
-  border-radius: 9999px;
+/* ─── Toast animation ─────────────────────────────────────────── */
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
+.animate-slide-up { animation: slide-up 0.25s ease-out forwards; }
 
-.custom-scroll::-webkit-scrollbar-thumb:hover {
-  background: #505050;
-}
+/* ─── Thin focus rings ────────────────────────────────────────── */
+:focus-visible { outline: 2px solid #10b981; outline-offset: 2px; }

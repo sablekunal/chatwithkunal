@@ -1,79 +1,58 @@
-import { ChatSession } from '../types';
+import type { ChatSession } from '../types';
 
-const STORAGE_VISITOR_ID = 'cwk_visitor_id';
-const STORAGE_VISITOR_NAME = 'cwk_visitor_name';
-const STORAGE_SESSIONS = 'cwk_chat_sessions';
-const STORAGE_ACTIVE_SESSION_ID = 'cwk_active_session_id';
+const SESSIONS_KEY = 'cwk_sessions';
+const MAX_SESSIONS = 20;
 
-export function getOrCreateVisitorIdentity(): { id: string; name: string } {
-  let id = localStorage.getItem(STORAGE_VISITOR_ID);
-  let name = localStorage.getItem(STORAGE_VISITOR_NAME);
-
-  if (!id) {
-    const randomHex = Math.random().toString(36).substring(2, 8);
-    id = `user_${randomHex}`;
-    name = `Guest_${randomHex.toUpperCase()}`;
-    localStorage.setItem(STORAGE_VISITOR_ID, id);
-    localStorage.setItem(STORAGE_VISITOR_NAME, name);
-  }
-
-  return { id, name: name || 'Guest User' };
-}
-
-export function setVisitorName(name: string) {
-  localStorage.setItem(STORAGE_VISITOR_NAME, name);
-}
-
-export function getLocalSessions(): ChatSession[] {
+export function loadSessions(userId: string): ChatSession[] {
   try {
-    const raw = localStorage.getItem(STORAGE_SESSIONS);
-    if (!raw) return [];
-    return JSON.parse(raw);
+    const raw = localStorage.getItem(`${SESSIONS_KEY}_${userId}`);
+    return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 }
 
-export function saveLocalSessions(sessions: ChatSession[]) {
-  localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(sessions));
+export function saveSessions(userId: string, sessions: ChatSession[]): void {
+  const trimmed = sessions.slice(0, MAX_SESSIONS);
+  localStorage.setItem(`${SESSIONS_KEY}_${userId}`, JSON.stringify(trimmed));
 }
 
-export function createNewSession(title = 'New conversation'): ChatSession {
-  const { id: visitorId, name: visitorName } = getOrCreateVisitorIdentity();
-  const sessionId = `chat_${visitorId}_${Date.now()}`;
-  const newSession: ChatSession = {
+export function createSession(userId: string, title?: string): ChatSession {
+  const sessionId = `s${Date.now()}`;
+  return {
     id: sessionId,
-    title,
+    channelId: `${userId}_${sessionId}`,
+    title: title || `Chat ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
     createdAt: Date.now(),
-    lastMessage: 'Conversation initialized',
-    lastMessageAt: Date.now(),
-    visitorId,
-    visitorName,
+    updatedAt: Date.now(),
+    lastMessage: '',
+    unread: 0,
   };
-
-  const sessions = getLocalSessions();
-  const updated = [newSession, ...sessions];
-  saveLocalSessions(updated);
-  setActiveSessionId(newSession.id);
-  return newSession;
 }
 
-export function getActiveSessionId(): string | null {
-  return localStorage.getItem(STORAGE_ACTIVE_SESSION_ID);
+export function upsertSession(userId: string, session: ChatSession): ChatSession[] {
+  const all = loadSessions(userId);
+  const idx = all.findIndex(s => s.id === session.id);
+  if (idx >= 0) {
+    all[idx] = { ...all[idx], ...session };
+  } else {
+    all.unshift(session);
+  }
+  all.sort((a, b) => b.updatedAt - a.updatedAt);
+  saveSessions(userId, all);
+  return all;
 }
 
-export function setActiveSessionId(id: string) {
-  localStorage.setItem(STORAGE_ACTIVE_SESSION_ID, id);
+export function deleteSession(userId: string, sessionId: string): ChatSession[] {
+  const all = loadSessions(userId).filter(s => s.id !== sessionId);
+  saveSessions(userId, all);
+  return all;
 }
 
-export function updateSessionTitle(sessionId: string, title: string) {
-  const sessions = getLocalSessions();
-  const updated = sessions.map((s) => (s.id === sessionId ? { ...s, title } : s));
-  saveLocalSessions(updated);
-}
-
-export function deleteSession(sessionId: string) {
-  const sessions = getLocalSessions();
-  const updated = sessions.filter((s) => s.id !== sessionId);
-  saveLocalSessions(updated);
+export function renameSession(userId: string, sessionId: string, title: string): ChatSession[] {
+  const all = loadSessions(userId);
+  const s = all.find(s => s.id === sessionId);
+  if (s) s.title = title;
+  saveSessions(userId, all);
+  return all;
 }
