@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="chatGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="50%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#4f46e5" flood-opacity="0.4" />
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="#0b0f19" />
+  <g filter="url(#shadow)">
+    <!-- Main Chat Bubble -->
+    <path d="M120 160C120 137.909 137.909 120 160 120H352C374.091 120 392 137.909 392 160V296C392 318.091 374.091 336 352 336H240L168 392V336H160C137.909 336 120 318.091 120 296V160Z" fill="url(#chatGrad)" />
+    <!-- Pulse dot / lightning bolt / Initial K -->
+    <circle cx="210" cy="228" r="22" fill="#ffffff" />
+    <circle cx="270" cy="228" r="22" fill="#ffffff" />
+    <circle cx="330" cy="228" r="22" fill="#ffffff" />
+  </g>
+  <!-- Online indicator badge -->
+  <circle cx="392" cy="140" r="28" fill="#10b981" stroke="#0b0f19" stroke-width="12" />
+</svg>

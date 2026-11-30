@@ -1,0 +1,25 @@
+{
+  "name": "Kunal Dev Inbox",
+  "short_name": "DevInbox",
+  "description": "Private developer inbox for Chat with Kunal",
+  "start_url": "/chatwithkunal/dev",
+  "scope": "/chatwithkunal/",
+  "display": "standalone",
+  "background_color": "#0a0a0f",
+  "theme_color": "#0a0a0f",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/chatwithkunal/chat-logo.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/chatwithkunal/chat-logo.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
