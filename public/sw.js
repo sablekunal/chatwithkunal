@@ -1,37 +1,21 @@
-// Chat with Kunal Service Worker for PWA
-const CACHE_NAME = 'chat-kunal-v1';
-const ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/chat-logo.svg'
-];
+// Service Worker for Kunal Dev Inbox PWA
+const CACHE_NAME = 'kunal-dev-inbox-v2';
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(keys.map((k) => (k !== CACHE_NAME ? caches.delete(k) : null)))
+    )
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
-  // Let network take priority for real-time API calls, fallback to cache
-  if (e.request.url.includes('supabase') || e.request.method !== 'GET') {
+  if (e.request.method !== 'GET' || e.request.url.includes('stream-io-api')) {
     return;
   }
   e.respondWith(

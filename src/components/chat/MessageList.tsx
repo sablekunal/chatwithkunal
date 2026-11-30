@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Check, Copy, AlertCircle, Loader2 } from 'lucide-react';
 import type { ChatMessage } from '../../types';
 import { ADMIN_USER_ID } from '../../lib/stream';
 
@@ -6,8 +8,11 @@ interface Props {
   messages: ChatMessage[];
   currentUserId: string;
   onImageClick: (url: string) => void;
+  onReact?: (messageId: string, emoji: string) => void;
   typingUsers?: string[];
 }
+
+const QUICK_REACTIONS = ['❤️', '😂', '👍', '🔥', '😮'];
 
 function formatMessageTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -21,7 +26,7 @@ function formatDateLabel(ts: number): string {
 
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function needsDateSeparator(prev: ChatMessage | null, curr: ChatMessage): boolean {
@@ -36,24 +41,26 @@ function shouldGroupWithPrev(prev: ChatMessage | null, curr: ChatMessage): boole
 }
 
 function StatusIcon({ status }: { status?: string }) {
-  if (status === 'sending') return <span className="text-zinc-600 text-[10px]">◌</span>;
-  if (status === 'error') return <span className="text-red-500 text-[10px]">!</span>;
-  if (status === 'sent') return (
-    <svg className="w-3 h-3 text-zinc-500" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/>
-    </svg>
-  );
+  if (status === 'sending') return <Loader2 className="w-3 h-3 text-zinc-500 animate-spin" />;
+  if (status === 'error') return <AlertCircle className="w-3 h-3 text-red-400" />;
+  if (status === 'sent') return <Check className="w-3 h-3 text-purple-400" />;
   return null;
 }
 
 function MessageBubble({
-  msg, isOwn, isAdmin, grouped, onImageClick
+  msg,
+  isOwn,
+  isAdmin,
+  grouped,
+  onImageClick,
+  onReact,
 }: {
   msg: ChatMessage;
   isOwn: boolean;
   isAdmin: boolean;
   grouped: boolean;
   onImageClick: (url: string) => void;
+  onReact?: (messageId: string, emoji: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -65,74 +72,124 @@ function MessageBubble({
   }
 
   const initials = isAdmin ? 'K' : (msg.senderName || 'V').slice(0, 1).toUpperCase();
+  const reactionEntries = Object.entries(msg.reactions ?? {}).filter(([, c]) => c > 0);
 
   return (
-    <div
-      className={`flex gap-2.5 group ${isOwn ? 'flex-row-reverse' : 'flex-row'} ${grouped ? 'mt-0.5' : 'mt-4'}`}
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className={`flex gap-2.5 group ${isOwn ? 'flex-row-reverse' : 'flex-row'} ${grouped ? 'mt-1' : 'mt-4'}`}
     >
+      {/* Avatar with Instagram-style gradient ring for Kunal */}
       <div className="flex-shrink-0 w-7 mt-auto">
-        {!grouped && (
-          <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+        {!grouped && !isOwn && (
+          <div className={`w-7 h-7 rounded-full p-[1.5px] ${
             isAdmin
-              ? 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white'
-              : 'bg-gradient-to-br from-zinc-500 to-zinc-700 text-zinc-200'
+              ? 'bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600'
+              : 'bg-zinc-700'
           }`}>
-            {initials}
+            <div className="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-[11px] font-bold text-white">
+              {initials}
+            </div>
           </div>
         )}
       </div>
 
-      <div className={`relative flex flex-col max-w-[75%] sm:max-w-[70%] ${isOwn ? 'items-end' : 'items-start'}`}>
+      <div className={`relative flex flex-col max-w-[78%] sm:max-w-[68%] ${isOwn ? 'items-end' : 'items-start'}`}>
         {!grouped && !isOwn && (
-          <span className="text-[11px] text-zinc-500 mb-1 ml-1">
+          <span className="text-[11px] text-zinc-400 mb-1 ml-1 font-medium">
             {isAdmin ? 'Kunal' : msg.senderName}
           </span>
         )}
 
-        {msg.text && (
-          <div className={`relative px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap rounded-2xl ${
-            isOwn
-              ? 'bg-white text-zinc-900 rounded-br-md'
-              : 'bg-zinc-800 text-zinc-100 rounded-bl-md'
-          } ${!grouped && !isOwn ? 'rounded-tl-sm' : ''} ${!grouped && isOwn ? 'rounded-tr-sm' : ''}`}
-            style={{ wordBreak: 'break-word' }}
-          >
-            {msg.text}
-
-            <button
-              onClick={copyText}
-              className={`absolute -top-2 ${isOwn ? '-left-7' : '-right-7'} hidden group-hover:flex items-center justify-center w-6 h-6 rounded-full bg-zinc-700 text-zinc-300 hover:text-white hover:bg-zinc-600 transition-colors`}
-              title="Copy"
+        <div className={`relative flex items-center gap-1.5 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
+          {msg.text && (
+            <div
+              className={`px-4 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap rounded-[22px] ${
+                isOwn
+                  ? 'bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 text-white shadow-md shadow-purple-950/30 rounded-br-md'
+                  : 'bg-zinc-800/90 border border-white/10 text-zinc-100 rounded-bl-md'
+              }`}
+              style={{ wordBreak: 'break-word' }}
             >
-              {copied
-                ? <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7"/></svg>
-                : <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-              }
-            </button>
-          </div>
-        )}
+              {msg.text}
+            </div>
+          )}
 
+          {/* Hover actions: Reactions + Copy */}
+          {msg.status !== 'sending' && (
+            <div className="hidden group-hover:flex items-center gap-0.5 bg-zinc-900/95 border border-white/10 rounded-full px-1.5 py-0.5 shadow-xl backdrop-blur-md">
+              {onReact &&
+                QUICK_REACTIONS.map(emoji => (
+                  <button
+                    key={emoji}
+                    onClick={() => onReact(msg.id, emoji)}
+                    className="hover:scale-125 transition-transform px-1 py-0.5 text-xs"
+                    title={`React ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              {msg.text && (
+                <button
+                  onClick={copyText}
+                  className="p-1 text-zinc-400 hover:text-white transition-colors"
+                  title="Copy"
+                >
+                  {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Image attachments */}
         {msg.attachments?.filter(a => a.type === 'image').map((att, i) => (
           <button
             key={i}
             onClick={() => onImageClick(att.url)}
-            className={`mt-1 rounded-2xl overflow-hidden border border-zinc-700/50 hover:opacity-90 transition-opacity ${!msg.text ? (isOwn ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
+            className="mt-1.5 rounded-2xl overflow-hidden border border-white/10 hover:opacity-95 transition-opacity shadow-lg"
           >
             <img
               src={att.url}
               alt="attachment"
-              className="max-w-[280px] max-h-[300px] object-cover block"
+              className="max-w-[260px] max-h-[300px] object-cover block"
               onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
             />
           </button>
         ))}
 
-        <div className={`flex items-center gap-1 mt-0.5 px-1 ${isOwn ? 'flex-row-reverse' : ''}`}>
-          <span className="text-[10px] text-zinc-600">{formatMessageTime(msg.createdAt)}</span>
+        {/* Reactions pills */}
+        {reactionEntries.length > 0 && (
+          <div className={`flex flex-wrap gap-1 mt-1 ${isOwn ? 'justify-end' : 'justify-start'}`}>
+            {reactionEntries.map(([emoji, count]) => {
+              const active = msg.ownReactions?.includes(emoji);
+              return (
+                <button
+                  key={emoji}
+                  onClick={() => onReact?.(msg.id, emoji)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors ${
+                    active
+                      ? 'bg-purple-500/20 border-purple-500/50 text-white'
+                      : 'bg-zinc-900 border-white/10 text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  <span>{emoji}</span>
+                  {count > 1 && <span className="text-[10px]">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Timestamp & status */}
+        <div className={`flex items-center gap-1 mt-1 px-1 ${isOwn ? 'flex-row-reverse' : ''}`}>
+          <span className="text-[10px] text-zinc-500">{formatMessageTime(msg.createdAt)}</span>
           {isOwn && <StatusIcon status={msg.status} />}
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -140,22 +197,23 @@ function TypingBubble({ names }: { names: string[] }) {
   const label = names.length === 1 ? `${names[0]} is typing` : `${names.join(', ')} are typing`;
   return (
     <div className="flex gap-2.5 mt-4">
-      <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">K</div>
+      <div className="w-7 h-7 rounded-full p-[1.5px] bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 flex-shrink-0">
+        <div className="w-full h-full rounded-full bg-zinc-900 flex items-center justify-center text-[11px] font-bold text-white">K</div>
+      </div>
       <div className="flex flex-col items-start">
-        <div className="px-4 py-3 bg-zinc-800 rounded-2xl rounded-bl-md flex items-center gap-1">
+        <div className="px-4 py-3 bg-zinc-800/90 border border-white/10 rounded-[22px] rounded-bl-md flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '0ms' }} />
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '150ms' }} />
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '300ms' }} />
         </div>
-        <span className="text-[10px] text-zinc-600 mt-0.5 ml-1">{label}…</span>
+        <span className="text-[10px] text-zinc-500 mt-1 ml-1">{label}…</span>
       </div>
     </div>
   );
 }
 
-export function MessageList({ messages, currentUserId, onImageClick, typingUsers = [] }: Props) {
+export function MessageList({ messages, currentUserId, onImageClick, onReact, typingUsers = [] }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
-  const [animatedIds] = useState(() => new Set<string>());
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -171,16 +229,14 @@ export function MessageList({ messages, currentUserId, onImageClick, typingUsers
         const isAdmin = msg.senderId === ADMIN_USER_ID;
         const grouped = shouldGroupWithPrev(prev, msg);
         const showDate = needsDateSeparator(prev, msg);
-        const isNew = !animatedIds.has(msg.id);
-        if (isNew) animatedIds.add(msg.id);
 
         return (
-          <div key={msg.id} className={isNew ? 'animate-msg-in' : ''}>
+          <div key={msg.id}>
             {showDate && (
               <div className="flex items-center gap-3 my-5">
-                <div className="flex-1 h-px bg-zinc-800" />
+                <div className="flex-1 h-px bg-white/10" />
                 <span className="text-[11px] text-zinc-500 font-medium px-2">{formatDateLabel(msg.createdAt)}</span>
-                <div className="flex-1 h-px bg-zinc-800" />
+                <div className="flex-1 h-px bg-white/10" />
               </div>
             )}
             <MessageBubble
@@ -189,6 +245,7 @@ export function MessageList({ messages, currentUserId, onImageClick, typingUsers
               isAdmin={isAdmin}
               grouped={grouped && !showDate}
               onImageClick={onImageClick}
+              onReact={onReact}
             />
           </div>
         );

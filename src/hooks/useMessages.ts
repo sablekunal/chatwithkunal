@@ -4,7 +4,24 @@ import type { ChatMessage } from '../types';
 import { parseStreamDate } from '../lib/stream';
 import { playMessageReceived, playMessageSent } from '../lib/sound';
 
-function normalizeMessage(raw: any): ChatMessage {
+function normalizeMessage(raw: any, currentUserId?: string): ChatMessage {
+  const counts: Record<string, number> = {};
+  if (raw.reaction_counts) {
+    Object.entries(raw.reaction_counts).forEach(([k, v]) => {
+      if (typeof v === 'number' && v > 0) counts[k] = v;
+    });
+  }
+  const ownReactions: string[] = [];
+  if (Array.isArray(raw.own_reactions)) {
+    raw.own_reactions.forEach((r: any) => {
+      if (r.type) ownReactions.push(r.type);
+    });
+  } else if (Array.isArray(raw.latest_reactions) && currentUserId) {
+    raw.latest_reactions.forEach((r: any) => {
+      if (r.user_id === currentUserId && r.type) ownReactions.push(r.type);
+    });
+  }
+
   return {
     id: raw.id ?? String(Math.random()),
     text: raw.text ?? '',
@@ -17,6 +34,8 @@ function normalizeMessage(raw: any): ChatMessage {
       name: a.title ?? a.name ?? '',
       thumbUrl: a.thumb_url ?? a.image_url ?? '',
     })),
+    reactions: counts,
+    ownReactions,
     status: 'sent' as const,
   };
 }
@@ -48,27 +67,37 @@ export function useMessages(client: StreamChat | null, channelId: string | null,
       await ch.watch();
       channelRef.current = ch;
 
-      const history = ((ch.state as any)?.messages ?? []).map(normalizeMessage);
+      try { await ch.markRead(); } catch {}
+
+      const history = ((ch.state as any)?.messages ?? []).map((m: any) => normalizeMessage(m, client.userID));
       setMessages(history);
 
       const onNewMessage = (event: any) => {
-        const msg = normalizeMessage(event.message ?? event);
+        const msg = normalizeMessage(event.message ?? event, client.userID);
         setMessages(prev => {
           if (prev.some(m => m.id === msg.id)) return prev;
           return [...prev, msg];
         });
         if (event.message?.user?.id !== client.userID) {
           playMessageReceived();
+          try { ch.markRead(); } catch {}
         }
       };
 
       const onMessageUpdated = (event: any) => {
-        const msg = normalizeMessage(event.message ?? event);
+        const msg = normalizeMessage(event.message ?? event, client.userID);
         setMessages(prev => prev.map(m => m.id === msg.id ? msg : m));
       };
 
       const onMessageDeleted = (event: any) => {
         setMessages(prev => prev.filter(m => m.id !== event.message?.id));
+      };
+
+      const onReaction = (event: any) => {
+        if (event.message) {
+          const msg = normalizeMessage(event.message, client.userID);
+          setMessages(prev => prev.map(m => m.id === msg.id ? msg : m));
+        }
       };
 
       const onTypingStart = (event: any) => {
@@ -88,6 +117,8 @@ export function useMessages(client: StreamChat | null, channelId: string | null,
       ch.on('message.new', onNewMessage);
       ch.on('message.updated', onMessageUpdated);
       ch.on('message.deleted', onMessageDeleted);
+      ch.on('reaction.new', onReaction);
+      ch.on('reaction.deleted', onReaction);
       ch.on('typing.start', onTypingStart);
       ch.on('typing.stop', onTypingStop);
 
@@ -95,6 +126,8 @@ export function useMessages(client: StreamChat | null, channelId: string | null,
         ch.off('message.new', onNewMessage);
         ch.off('message.updated', onMessageUpdated);
         ch.off('message.deleted', onMessageDeleted);
+        ch.off('reaction.new', onReaction);
+        ch.off('reaction.deleted', onReaction);
         ch.off('typing.start', onTypingStart);
         ch.off('typing.stop', onTypingStop);
         try { ch.stopWatching(); } catch {}
@@ -130,13 +163,28 @@ export function useMessages(client: StreamChat | null, channelId: string | null,
       const payload: any = { text };
       if (attachments.length > 0) payload.attachments = attachments;
       const res = await channelRef.current.sendMessage({ message: payload });
-      const sent = normalizeMessage(res.message);
+      const sent = normalizeMessage(res.message, client?.userID);
       sent.status = 'sent';
       setMessages(prev => prev.map(m => m.id === tempId ? sent : m));
       playMessageSent();
     } catch (e) {
       setMessages(prev => prev.map(m => m.id === tempId ? { ...m, status: 'error' } : m));
       console.error('sendMessage error', e);
+    }
+  }
+
+  async function toggleReaction(messageId: string, emoji: string) {
+    if (!channelRef.current) return;
+    const msg = messages.find(m => m.id === messageId);
+    const hasOwn = msg?.ownReactions?.includes(emoji);
+    try {
+      if (hasOwn) {
+        await (channelRef.current as any).deleteReaction({ id: messageId, type: emoji });
+      } else {
+        await (channelRef.current as any).sendReaction({ id: messageId, type: emoji });
+      }
+    } catch (e) {
+      console.error('reaction error', e);
     }
   }
 
@@ -148,5 +196,5 @@ export function useMessages(client: StreamChat | null, channelId: string | null,
     try { await channelRef.current?.stopTyping(); } catch {}
   }
 
-  return { messages, loading, typingUsers, sendMessage, sendTypingStart, sendTypingStop };
+  return { messages, loading, typingUsers, sendMessage, toggleReaction, sendTypingStart, sendTypingStop };
 }

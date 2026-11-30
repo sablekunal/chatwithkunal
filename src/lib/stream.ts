@@ -5,36 +5,41 @@ const API_SECRET = '986v2rvsewugtn8gk4h53caycntp3jvxjfguqfqx7yquncgkfcsg6vxdu46s
 export const ADMIN_USER_ID = 'kunal';
 export const CHANNEL_TYPE = 'messaging';
 
+// ─── User ID Normalization ──────────────────────────────────────────────────
+export function toStreamUserId(rawId: string): string {
+  const cleaned = rawId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 48);
+  return `u_${cleaned || 'guest'}`;
+}
+
+export function generateMemorableId(): string {
+  const words = ['nova', 'echo', 'sky', 'zen', 'flux', 'pulse', 'aura', 'bolt', 'luna', 'apex'];
+  const word = words[Math.floor(Math.random() * words.length)];
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${word}-${num}`;
+}
+
 // ─── Timestamp helpers ───────────────────────────────────────────────────────
-// Stream sends nanosecond integers (19-digit). Convert to ms for Date.
 export function parseStreamDate(rawDate: unknown): number {
   if (typeof rawDate === 'string') {
     const d = new Date(rawDate).getTime();
     return isNaN(d) ? Date.now() : d;
   }
   if (typeof rawDate === 'number') {
-    // nanoseconds → ms
     if (rawDate > 1e14) return Math.floor(rawDate / 1e6);
     return rawDate;
   }
   return Date.now();
 }
 
-export function parseStreamTimestamp(rawDate: unknown): Date {
-  return new Date(parseStreamDate(rawDate));
-}
-
 // ─── JWT token generation (browser WebCrypto) ───────────────────────────────
 async function hmacSHA256(secret: string, data: string): Promise<string> {
   const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const msgData = encoder.encode(data);
   const key = await crypto.subtle.importKey(
-    'raw', keyData,
+    'raw', encoder.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false, ['sign']
   );
-  const sig = await crypto.subtle.sign('HMAC', key, msgData);
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(data));
   return Array.from(new Uint8Array(sig))
     .map(b => b.toString(16).padStart(2, '0')).join('');
 }
@@ -61,7 +66,6 @@ let _connectedUserId: string | null = null;
 export async function getStreamClient(userId: string, userName: string): Promise<StreamChat> {
   if (_client && _connectedUserId === userId) return _client;
 
-  // Disconnect previous user
   if (_client) {
     try { await _client.disconnectUser(); } catch {}
     _client = null;
@@ -93,35 +97,21 @@ export function getCurrentClient(): StreamChat | null {
 }
 
 // ─── Channel helpers ─────────────────────────────────────────────────────────
-export function getChannelId(visitorUserId: string, sessionId: string): string {
-  // sanitize to only alphanumeric + _ -
-  const safe = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
-  return `${safe(visitorUserId)}_${safe(sessionId)}`;
-}
-
-export async function getOrCreateChannel(client: StreamChat, channelId: string, visitorId: string, visitorName: string) {
+export async function getOrCreateChannel(
+  client: StreamChat,
+  channelId: string,
+  creatorId: string,
+  title?: string
+) {
   const channel = client.channel(CHANNEL_TYPE, channelId, {
-    members: [{ user_id: visitorId }, { user_id: ADMIN_USER_ID }] as any,
-    created_by_id: visitorId,
+    members: [{ user_id: creatorId }, { user_id: ADMIN_USER_ID }] as any,
+    created_by_id: creatorId,
+    ...(title ? { name: title } : {}),
   } as any);
   await channel.watch();
   return channel;
 }
 
-export async function sendMessage(
-  client: StreamChat,
-  channelId: string,
-  text: string,
-  attachments: Array<{ type: string; asset_url: string; title?: string }> = []
-) {
-  const channel = client.channel(CHANNEL_TYPE, channelId);
-  await channel.watch();
-  const payload: any = { text };
-  if (attachments.length > 0) payload.attachments = attachments;
-  return channel.sendMessage({ message: payload });
-}
-
-// ─── Image → data URL ────────────────────────────────────────────────────────
 export function fileToDataUrl(file: File): Promise<string> {
   return new Promise((res, rej) => {
     const reader = new FileReader();

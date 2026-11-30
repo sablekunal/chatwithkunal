@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, type KeyboardEvent } from 'react';
+import { ImagePlus, Smile, Send, X, Loader2 } from 'lucide-react';
 import { fileToDataUrl } from '../../lib/stream';
 
 interface Props {
@@ -9,10 +10,13 @@ interface Props {
   placeholder?: string;
 }
 
-export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeholder = 'Message Kunal…' }: Props) {
+const EMOJI_SHORTCUTS = ['👋', '❤️', '😂', '🔥', '👍', '🙌', '✨', '🎉', '🤔', '💯'];
+
+export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeholder = 'Message…' }: Props) {
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<{ dataUrl: string; file: File } | null>(null);
   const [sending, setSending] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -37,6 +41,7 @@ export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeh
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     isTypingRef.current = false;
     onTypingStop?.();
+    setShowEmoji(false);
 
     setSending(true);
     try {
@@ -84,7 +89,7 @@ export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeh
     setText(e.target.value);
     const el = e.target;
     el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+    el.style.height = Math.min(el.scrollHeight, 160) + 'px';
     if (e.target.value.trim()) handleTyping();
   }
 
@@ -99,45 +104,62 @@ export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeh
     }
   }
 
+  function insertEmoji(emoji: string) {
+    setText(prev => prev + emoji);
+    setShowEmoji(false);
+    textareaRef.current?.focus();
+  }
+
   const canSend = (text.trim().length > 0 || !!preview) && !disabled && !sending;
 
   return (
-    <div className="bg-zinc-950 px-3 pb-4 pt-2 flex-shrink-0">
-      <div className="max-w-3xl mx-auto">
+    <div className="bg-[#0a0a0f]/95 backdrop-blur-md px-3 pb-4 pt-2 flex-shrink-0 border-t border-white/5">
+      <div className="max-w-3xl mx-auto relative">
+        {showEmoji && (
+          <div className="absolute bottom-full left-0 mb-2 bg-zinc-900 border border-white/10 rounded-2xl p-2 flex items-center gap-1 shadow-2xl z-20">
+            {EMOJI_SHORTCUTS.map(emoji => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => insertEmoji(emoji)}
+                className="w-8 h-8 rounded-xl hover:bg-white/10 flex items-center justify-center text-lg transition-transform hover:scale-110"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
         {preview && (
           <div className="mb-2 ml-1">
             <div className="relative inline-block">
               <img
                 src={preview.dataUrl}
                 alt="preview"
-                className="h-24 w-auto rounded-xl object-cover border border-zinc-700"
+                className="h-24 w-auto rounded-2xl object-cover border border-white/10"
               />
               <button
                 onClick={() => setPreview(null)}
-                className="absolute -top-2 -right-2 w-5 h-5 bg-zinc-500 hover:bg-zinc-400 rounded-full flex items-center justify-center text-white text-xs shadow-lg transition-colors"
+                className="absolute -top-2 -right-2 w-6 h-6 bg-zinc-800 hover:bg-zinc-700 border border-white/15 rounded-full flex items-center justify-center text-white shadow-lg"
               >
-                ×
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         )}
 
-        <div className={`flex items-end gap-2 bg-zinc-800 rounded-2xl px-3 py-2.5 border transition-all duration-200 ${
-          disabled ? 'border-zinc-800 opacity-60' : 'border-zinc-700 focus-within:border-zinc-500 focus-within:bg-zinc-800/80'
+        <div className={`flex items-end gap-2 bg-zinc-900/90 rounded-[26px] px-3 py-2 border transition-all duration-200 ${
+          disabled ? 'border-white/5 opacity-60' : 'border-white/10 focus-within:border-purple-500/50'
         }`}>
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => setShowEmoji(v => !v)}
             disabled={disabled || sending}
-            className="text-zinc-500 hover:text-zinc-300 transition-colors mb-0.5 flex-shrink-0 p-1 rounded-lg hover:bg-zinc-700"
-            title="Attach image (or paste)"
+            className="text-zinc-400 hover:text-zinc-200 transition-colors p-1.5 rounded-full hover:bg-white/5 flex-shrink-0"
+            title="Emoji"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-            </svg>
+            <Smile className="w-5 h-5" />
           </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
 
           <textarea
             ref={textareaRef}
@@ -148,34 +170,36 @@ export function InputBar({ onSend, onTypingStart, onTypingStop, disabled, placeh
             disabled={disabled || sending}
             placeholder={disabled ? 'Connecting…' : placeholder}
             rows={1}
-            className="flex-1 bg-transparent text-zinc-100 placeholder-zinc-500 text-sm resize-none focus:outline-none leading-relaxed py-0.5 max-h-44 overflow-y-auto custom-scrollbar"
+            className="flex-1 bg-transparent text-zinc-100 placeholder-zinc-500 text-sm resize-none focus:outline-none leading-relaxed py-1.5 max-h-40 overflow-y-auto custom-scrollbar"
           />
+
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={disabled || sending}
+            className="text-zinc-400 hover:text-zinc-200 transition-colors p-1.5 rounded-full hover:bg-white/5 flex-shrink-0"
+            title="Attach image (or paste)"
+          >
+            <ImagePlus className="w-5 h-5" />
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
 
           <button
             onClick={handleSend}
             disabled={!canSend}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-150 ${
+            className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-150 ${
               canSend
-                ? 'bg-white hover:bg-zinc-100 text-zinc-900 shadow-sm scale-100'
-                : 'bg-zinc-700 text-zinc-500 cursor-not-allowed scale-95'
+                ? 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white shadow-md shadow-purple-950/40 hover:opacity-95 scale-100'
+                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed scale-95'
             }`}
           >
             {sending ? (
-              <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-              </svg>
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
-              </svg>
+              <Send className="w-4 h-4 translate-x-[0.5px]" />
             )}
           </button>
         </div>
-
-        <p className="text-center text-[10px] text-zinc-700 mt-2 select-none">
-          Enter to send · Shift+Enter new line · Paste images
-        </p>
       </div>
     </div>
   );

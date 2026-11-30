@@ -34,8 +34,9 @@ export function useVisitorThreads(client: StreamChat | null) {
         return {
           channelId: c.id ?? '',
           cid: c.cid ?? '',
+          visitorId: visitor?.user_id ?? visitor?.user?.id ?? '',
           visitorName: visitor?.user?.name ?? visitor?.user_id ?? 'Visitor',
-          lastMessage: lastMsg?.text ?? (lastMsg?.attachments?.length ? '📷 Image' : ''),
+          lastMessage: lastMsg?.text ?? (lastMsg?.attachments?.length ? '📷 Photo' : ''),
           lastMessageAt: parseStreamDate(lastMsg?.created_at ?? c.last_message_at ?? c.created_at),
           unreadCount: c.unread_count ?? 0,
           online: visitor?.user?.online ?? false,
@@ -63,6 +64,7 @@ export function useVisitorThreads(client: StreamChat | null) {
             const newThread: VisitorThread = {
               channelId,
               cid: `messaging:${channelId}`,
+              visitorId: senderId || '',
               visitorName: senderName || msg?.user?.name || senderId || 'Visitor',
               lastMessage: preview,
               lastMessageAt: parseStreamDate(msg?.created_at),

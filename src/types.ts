@@ -1,21 +1,19 @@
-// ─── Core Domain Types ──────────────────────────────────────────────────────
+export type AppRoute = 'user' | 'dev';
 
-export type AppMode = 'client' | 'developer';
-
-export interface VisitorIdentity {
-  userId: string;   // e.g. "chat_user_abc123"
-  displayName: string;
-  createdAt: number; // ms timestamp
+export interface UserIdentity {
+  displayId: string;   // What the user typed, e.g. "alex99" or "4821"
+  userId: string;      // Sanitized Stream userId, e.g. "u_alex99"
+  createdAt: number;
 }
 
-export interface ChatSession {
-  id: string;        // also the Stream channel cid
-  channelId: string; // Stream channel id (without type prefix)
-  title: string;     // User-chosen or auto-generated
-  createdAt: number;
-  updatedAt: number;
-  lastMessage?: string;
-  unread?: number;
+export interface ChatThread {
+  channelId: string;
+  cid: string;
+  title: string;
+  lastMessage: string;
+  lastMessageAt: number;
+  unreadCount: number;
+  online?: boolean;
 }
 
 export interface ChatMessage {
@@ -23,24 +21,24 @@ export interface ChatMessage {
   text: string;
   senderId: string;
   senderName: string;
-  createdAt: number; // ms timestamp
+  createdAt: number;
   attachments?: MessageAttachment[];
+  reactions?: Record<string, number>; // e.g. { "❤️": 1 }
+  ownReactions?: string[];
   status?: 'sending' | 'sent' | 'error';
 }
 
 export interface MessageAttachment {
   type: 'image' | 'file';
-  url: string;        // remote URL or base64 data URL
+  url: string;
   name?: string;
-  size?: number;
   thumbUrl?: string;
 }
-
-// ─── Visitor (for developer inbox) ─────────────────────────────────────────
 
 export interface VisitorThread {
   channelId: string;
   cid: string;
+  visitorId: string;
   visitorName: string;
   lastMessage: string;
   lastMessageAt: number;

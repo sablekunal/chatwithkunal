@@ -1,19 +1,16 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import type { AppMode, VisitorIdentity, ChatSession } from '../types';
+import type { UserIdentity } from '../types';
+import { toStreamUserId, disconnectStreamClient } from '../lib/stream';
 
 const DEV_PASSKEY = 'kunal2026';
 const DEV_SESSION_KEY = 'cwk_dev_auth';
-const VISITOR_KEY = 'cwk_visitor_identity';
+const USER_IDENTITY_KEY = 'cwk_user_identity';
 
 interface AppContextValue {
-  mode: AppMode;
-  visitor: VisitorIdentity | null;
+  user: UserIdentity | null;
   isDevAuthenticated: boolean;
-  activeChatSession: ChatSession | null;
-
-  setMode: (m: AppMode) => void;
-  setVisitor: (v: VisitorIdentity) => void;
-  setActiveChatSession: (s: ChatSession | null) => void;
+  loginWithId: (rawId: string) => UserIdentity;
+  logoutUser: () => void;
   authenticateDev: (passkey: string) => boolean;
   logoutDev: () => void;
 }
@@ -21,35 +18,47 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue>(null!);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setMode] = useState<AppMode>('client');
-  const [visitor, setVisitorState] = useState<VisitorIdentity | null>(null);
-  const [isDevAuthenticated, setIsDevAuthenticated] = useState(false);
-  const [activeChatSession, setActiveChatSession] = useState<ChatSession | null>(null);
-
-  // Restore visitor identity
-  useEffect(() => {
-    const raw = localStorage.getItem(VISITOR_KEY);
+  const [user, setUser] = useState<UserIdentity | null>(() => {
+    const raw = localStorage.getItem(USER_IDENTITY_KEY);
     if (raw) {
-      try { setVisitorState(JSON.parse(raw)); } catch {}
+      try { return JSON.parse(raw); } catch {}
     }
+    return null;
+  });
 
-    // Restore dev auth
+  const [isDevAuthenticated, setIsDevAuthenticated] = useState(() => {
+    return sessionStorage.getItem(DEV_SESSION_KEY) === 'true';
+  });
+
+  useEffect(() => {
+    // Keep dev auth synced if needed
     if (sessionStorage.getItem(DEV_SESSION_KEY) === 'true') {
       setIsDevAuthenticated(true);
-      setMode('developer');
     }
   }, []);
 
-  function setVisitor(v: VisitorIdentity) {
-    setVisitorState(v);
-    localStorage.setItem(VISITOR_KEY, JSON.stringify(v));
+  function loginWithId(rawId: string): UserIdentity {
+    const displayId = rawId.trim();
+    const identity: UserIdentity = {
+      displayId,
+      userId: toStreamUserId(displayId),
+      createdAt: Date.now(),
+    };
+    setUser(identity);
+    localStorage.setItem(USER_IDENTITY_KEY, JSON.stringify(identity));
+    return identity;
+  }
+
+  function logoutUser() {
+    localStorage.removeItem(USER_IDENTITY_KEY);
+    setUser(null);
+    disconnectStreamClient();
   }
 
   function authenticateDev(passkey: string): boolean {
     if (passkey === DEV_PASSKEY) {
       sessionStorage.setItem(DEV_SESSION_KEY, 'true');
       setIsDevAuthenticated(true);
-      setMode('developer');
       return true;
     }
     return false;
@@ -58,14 +67,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   function logoutDev() {
     sessionStorage.removeItem(DEV_SESSION_KEY);
     setIsDevAuthenticated(false);
-    setMode('client');
+    disconnectStreamClient();
   }
 
   return (
     <AppContext.Provider value={{
-      mode, visitor, isDevAuthenticated, activeChatSession,
-      setMode, setVisitor, setActiveChatSession,
-      authenticateDev, logoutDev,
+      user,
+      isDevAuthenticated,
+      loginWithId,
+      logoutUser,
+      authenticateDev,
+      logoutDev,
     }}>
       {children}
     </AppContext.Provider>
