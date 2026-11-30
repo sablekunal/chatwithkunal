@@ -1,0 +1,20 @@
+# Render.com Deployment Blueprint
+services:
+  - type: web
+    name: chatwithkunal
+    env: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_SUPABASE_URL
+        value: https://agmcyislcvwtsjessddc.supabase.co
+      - key: VITE_SUPABASE_ANON_KEY
+        value: sb_publishable_Re5gwm0b0JsMgPU-6sIKKw_4wLAcNOk
+      - key: VITE_ADMIN_ID
+        value: kunal
+      - key: VITE_ADMIN_SECRET_KEY
+        value: kunal2026
