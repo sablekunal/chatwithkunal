@@ -28,6 +28,7 @@ import {
   streamService,
   KUNAL_USER_ID,
   KUNAL_NAME,
+  parseStreamDate,
 } from '../lib/stream';
 import {
   getOrCreateVisitorIdentity,
@@ -160,7 +161,7 @@ export const ChatGPTLayout: React.FC = () => {
           text: m.text || '',
           senderId: m.user?.id || '',
           senderName: m.user?.name || (m.user?.id === KUNAL_USER_ID ? 'Kunal' : 'You'),
-          createdAt: m.created_at ? new Date(m.created_at).toISOString() : new Date().toISOString(),
+          createdAt: parseStreamDate(m.created_at),
           isKunal: m.user?.id === KUNAL_USER_ID,
           attachments: (m.attachments || []).map((att: any) => ({
             type: 'image',
@@ -183,7 +184,7 @@ export const ChatGPTLayout: React.FC = () => {
             text: msg.text || '',
             senderId: msg.user?.id || '',
             senderName: msg.user?.name || (isFromKunal ? 'Kunal' : 'Visitor'),
-            createdAt: msg.created_at ? new Date(msg.created_at).toISOString() : new Date().toISOString(),
+            createdAt: parseStreamDate(msg.created_at || event.created_at),
             isKunal: isFromKunal,
             attachments: (msg.attachments || []).map((att: any) => ({
               type: 'image',
@@ -702,10 +703,16 @@ export const ChatGPTLayout: React.FC = () => {
                           {msg.isKunal ? 'Kunal' : msg.senderName || 'Visitor'}
                         </span>
                         <span className="text-[10px] text-neutral-500">
-                          {new Date(msg.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {(() => {
+                            try {
+                              const d = new Date(msg.createdAt);
+                              return isNaN(d.getTime())
+                                ? ''
+                                : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                            } catch {
+                              return '';
+                            }
+                          })()}
                         </span>
                       </div>
 

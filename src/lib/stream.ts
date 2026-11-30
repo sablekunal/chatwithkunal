@@ -6,6 +6,49 @@ export const STREAM_API_SECRET = '986v2rvsewugtn8gk4h53caycntp3jvxjfguqfqx7yqunc
 export const KUNAL_USER_ID = 'kunal';
 export const KUNAL_NAME = 'Kunal';
 
+// Helper to safely parse Stream Chat timestamps (including nanosecond numbers, ISO strings, etc.)
+export function parseStreamDate(rawDate: unknown): string {
+  if (!rawDate) return new Date().toISOString();
+  if (rawDate instanceof Date) {
+    return isNaN(rawDate.getTime()) ? new Date().toISOString() : rawDate.toISOString();
+  }
+  if (typeof rawDate === 'number') {
+    const ms = rawDate > 1e14 ? Math.floor(rawDate / 1e6) : rawDate;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+  if (typeof rawDate === 'string') {
+    if (/^\d+$/.test(rawDate)) {
+      const num = Number(rawDate);
+      const ms = num > 1e14 ? Math.floor(num / 1e6) : num;
+      const d = new Date(ms);
+      return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+    }
+    const d = new Date(rawDate);
+    return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+  return new Date().toISOString();
+}
+
+export function parseStreamTimestamp(rawDate: unknown): number {
+  if (!rawDate) return Date.now();
+  if (rawDate instanceof Date) {
+    return isNaN(rawDate.getTime()) ? Date.now() : rawDate.getTime();
+  }
+  if (typeof rawDate === 'number') {
+    return rawDate > 1e14 ? Math.floor(rawDate / 1e6) : rawDate;
+  }
+  if (typeof rawDate === 'string') {
+    if (/^\d+$/.test(rawDate)) {
+      const num = Number(rawDate);
+      return num > 1e14 ? Math.floor(num / 1e6) : num;
+    }
+    const d = new Date(rawDate);
+    return isNaN(d.getTime()) ? Date.now() : d.getTime();
+  }
+  return Date.now();
+}
+
 // Browser-compatible JWT generator using Web Crypto API
 export async function createStreamToken(apiSecret: string, userId: string): Promise<string> {
   const enc = new TextEncoder();
@@ -156,12 +199,10 @@ class StreamService {
           (data?.name as string) ||
           otherMember?.user?.name ||
           'Visitor Chat',
-        createdAt: ch.data?.created_at
-          ? new Date(ch.data.created_at as string).getTime()
-          : Date.now(),
+        createdAt: parseStreamTimestamp(ch.data?.created_at),
         lastMessage:
           lastMsg?.text || (lastMsg?.attachments?.length ? '📷 [Image]' : 'Conversation started'),
-        lastMessageAt: lastMsg?.created_at ? new Date(lastMsg.created_at).getTime() : Date.now(),
+        lastMessageAt: parseStreamTimestamp(lastMsg?.created_at),
         unreadCount: typeof ch.countUnread === 'function' ? ch.countUnread() : 0,
         visitorId: otherMember?.user?.id || (data?.visitor_id as string) || 'visitor',
         visitorName: otherMember?.user?.name || (data?.visitor_name as string) || 'Visitor',
