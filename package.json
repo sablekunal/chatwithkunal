@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy": "npm run build && powershell -Command \"Copy-Item dist/index.html dist/404.html; New-Item -ItemType File -Force dist/.nojekyll; cd dist; git init; git branch -M gh-pages; git remote add origin https://github.com/sablekunal/chatwithkunal.git; git add .; git commit -m 'Deploy update to GitHub Pages'; git push -f origin gh-pages; cd ..\""
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",
